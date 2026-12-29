@@ -270,9 +270,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         screen_rects
     };
 
-    let win_id = create_desktop(&conn, screen_num)?;
-    set_desktop_atoms(&conn, win_id)?;
-    show_desktop(&conn, win_id)?;
+    let win_id = match saver_window()? {
+        Some(saver) => create_window(&conn, screen_num, saver)?,
+        None => {
+            let root = conn.setup().roots[screen_num].root;
+            let desktop = create_window(&conn, screen_num, root)?;
+            set_desktop_atoms(&conn, desktop)?;
+            desktop
+        }
+    };
+    show_window(&conn, win_id)?;
 
     println!("Created {:?}", win_id);
 
@@ -356,7 +363,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+/// The window a screen locker wants us to draw in, if one started us.
+fn saver_window() -> Result<Option<u32>, Box<dyn std::error::Error>> {
+    match env::var("XSCREENSAVER_WINDOW") {
+        Ok(id) => {
+            let id = id
+                .parse()
+                .map_err(|e| format!("Bad XSCREENSAVER_WINDOW '{}': {}", id, e))?;
+            Ok(Some(id))
+        }
+        Err(env::VarError::NotPresent) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
 fn create_canvas(win_id: u32) -> Result<Canvas<Window>, Box<dyn std::error::Error>> {
+    sdl2::hint::set("SDL_NO_SIGNAL_HANDLERS", "1");
     let sdl_context = sdl2::init()?;
     let video_subsystem = sdl_context.video()?;
 
@@ -423,12 +445,16 @@ fn set_desktop_atoms(
     )?)
 }
 
-fn show_desktop(conn: &impl Connection, win_id: u32) -> Result<(), ConnectionError> {
+fn show_window(conn: &impl Connection, win_id: u32) -> Result<(), ConnectionError> {
     conn.map_window(win_id)?;
     conn.flush()
 }
 
-fn create_desktop(conn: &impl Connection, screen_num: usize) -> Result<u32, ReplyOrIdError> {
+fn create_window(
+    conn: &impl Connection,
+    screen_num: usize,
+    parent: u32,
+) -> Result<u32, ReplyOrIdError> {
     let screen = &conn.setup().roots[screen_num];
     let width = screen.width_in_pixels;
     let height = screen.height_in_pixels;
@@ -436,7 +462,7 @@ fn create_desktop(conn: &impl Connection, screen_num: usize) -> Result<u32, Repl
     conn.create_window(
         COPY_DEPTH_FROM_PARENT,
         win_id,
-        screen.root,
+        parent,
         0,
         0,
         width,
@@ -444,7 +470,7 @@ fn create_desktop(conn: &impl Connection, screen_num: usize) -> Result<u32, Repl
         0,
         WindowClass::INPUT_OUTPUT,
         0,
-        &CreateWindowAux::new().background_pixel(screen.white_pixel),
+        &CreateWindowAux::new().background_pixel(screen.black_pixel),
     )?;
 
     Ok(win_id)
