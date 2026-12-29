@@ -30,7 +30,25 @@ cargo install --git https://github.com/whytheplatypus/fig.git
 fig <wallpaper.gif>...
 ```
 
+## Lock screen
+fig can draw the background for [xsecurelock](https://github.com/google/xsecurelock),
+which does the locking and checks your password through PAM.
+
+Save this as an executable script, for example `~/.local/bin/saver_fig`:
+```
+#!/bin/sh
+exec fig <wallpaper.gif>...
+```
+
+Then lock with:
+```
+XSECURELOCK_GLOBAL_SAVER="$HOME/.local/bin/saver_fig" xsecurelock
+```
+
+If picom causes an "INCOMPATIBLE COMPOSITOR" message, also set
+`XSECURELOCK_COMPOSITE_OBSCURER=0`.
+
 ## Stopping
 ```
-killall -9 fig
+killall fig
 ```
